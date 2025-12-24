@@ -1,0 +1,99 @@
+import random
+import matplotlib.pyplot as plt
+import pandas as pd
+
+class Elevator:
+    def __init__(self, id, speed=2, door_time=5):
+        self.id = id
+        self.current_floor = 1
+        self.total_distance = 0
+        self.energy_consumed = 0
+        self.speed = speed # 층당 이동 시간(초)
+        self.door_time = door_time # 문 열림/닫힘 합계 시간(초)
+
+    def move(self, start_floor, end_floor):
+        # 승객에게 가는 거리 + 목적지까지 가는 거리
+        dist_to_passenger = abs(self.current_floor - start_floor)
+        dist_to_dest = abs(start_floor - end_floor)
+        
+        total_move = dist_to_passenger + dist_to_dest
+        self.total_distance += total_move
+        
+        # 에너지 소모 모델 (가정: 층당 0.05kWh, 문 작동 시 0.01kWh)
+        self.energy_consumed += (total_move * 0.05) + (2 * 0.01)
+        self.current_floor = end_floor
+        
+        # 소요 시간 계산
+        travel_time = (total_move * self.speed) + (self.door_time * 2)
+        return travel_time
+
+class Simulation:
+    def __init__(self, floors, units_per_floor, num_elevators):
+        self.floors = floors
+        self.num_elevators = num_elevators
+        self.elevators = [Elevator(i) for i in range(num_elevators)]
+        
+    def run(self, num_requests=100):
+        total_wait_time = 0
+        
+        for _ in range(num_requests):
+            # 출근 시간대 가정: 상층부에서 1층으로 내려오는 수요 80%
+            if random.random() < 0.8:
+                start = random.randint(2, self.floors)
+                end = 1
+            else:
+                start = 1
+                end = random.randint(2, self.floors)
+                
+            # 가장 가까운 엘리베이터 배정 (산업공학적 최적화)
+            best_ev = min(self.elevators, key=lambda ev: abs(ev.current_floor - start))
+            
+            # 대기 시간 = 엘리베이터가 나에게 오는 시간
+            wait_time = abs(best_ev.current_floor - start) * best_ev.speed + best_ev.door_time
+            total_wait_time += wait_time
+            
+            # 실제 운행
+            best_ev.move(start, end)
+            
+        avg_wait = total_wait_time / num_requests
+        total_energy = sum(ev.energy_consumed for ev in self.elevators)
+        return avg_wait, total_energy
+
+# --- 메인 실행부: 대수별 비교 및 시각화 ---
+if __name__ == "__main__":
+    FLOORS = 25          # 아파트 층수
+    UNITS_PER_FLOOR = 4  # 층당 세대 수
+    REQUESTS = 200       # 시뮬레이션할 호출 횟수
+    
+    results = []
+    
+    # 엘리베이터 1대부터 5대까지 성능 비교
+    for n in range(1, 6):
+        sim = Simulation(FLOORS, UNITS_PER_FLOOR, n)
+        avg_wait, total_energy = sim.run(REQUESTS)
+        results.append({
+            'Elevators': n,
+            'Avg Wait Time (s)': avg_wait,
+            'Total Energy (kWh)': total_energy
+        })
+    
+    df = pd.DataFrame(results)
+    print(df)
+
+    # 그래프 생성 및 저장
+    fig, ax1 = plt.subplots(figsize=(10, 6))
+
+    ax1.set_xlabel('Number of Elevators')
+    ax1.set_ylabel('Avg Wait Time (s)', color='tab:blue')
+    ax1.plot(df['Elevators'], df['Avg Wait Time (s)'], color='tab:blue', marker='o', label='Wait Time')
+    ax1.tick_params(axis='y', labelcolor='tab:blue')
+
+    ax2 = ax1.twinx()
+    ax2.set_ylabel('Total Energy (kWh)', color='tab:red')
+    ax2.bar(df['Elevators'], df['Total Energy (kWh)'], color='tab:red', alpha=0.3, label='Energy')
+    ax2.tick_params(axis='y', labelcolor='tab:red')
+
+    plt.title(f'Elevator Efficiency Analysis ({FLOORS} Floors, {UNITS_PER_FLOOR} Units)')
+    fig.tight_layout()
+    plt.savefig('elevator_analysis.png') # 깃허브에 보여줄 결과 이미지 저장
+    print("\n그래프가 'elevator_analysis.png'로 저장되었습니다.")
